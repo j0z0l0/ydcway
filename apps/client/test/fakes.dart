@@ -10,6 +10,10 @@ class FakeVpnBridge extends VpnBridge {
   bool started = false;
   bool stopped = false;
 
+  /// 替身永远「能连」：CI 跑在 Linux 上，真实平台判定会走到「这台设备不支持」。
+  @override
+  bool get platformSupported => true;
+
   @override
   Future<bool> prepare() async => true;
 

@@ -598,7 +598,7 @@ class AppState extends ChangeNotifier {
     if (data.currentNodeId != node.id) {
       data.currentNodeId = node.id;
     }
-    if (!VpnBridge.supported) {
+    if (!_bridge.platformSupported) {
       notice = '这台电脑还不能连接，先装到手机上用';
       _notify();
       return;

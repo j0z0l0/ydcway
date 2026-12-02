@@ -16,6 +16,10 @@ class VpnBridge {
 
   static bool get supported => Platform.isAndroid || Platform.isWindows;
 
+  /// 与 [supported] 同义，但走实例：AppState 持有注入的 bridge，测试替身可以
+  /// 覆盖成「能连」，不用把测试机的真实平台（CI 是 Linux）当业务条件。
+  bool get platformSupported => supported;
+
   Future<bool> prepare() async {
     if (Platform.isWindows) {
       await DesktopEngine.instance.repairIfStale();
