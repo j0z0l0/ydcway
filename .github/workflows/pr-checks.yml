@@ -1,0 +1,45 @@
+# ydcway CI — PR 门禁
+# 开源后 PR 来自外部贡献者，门禁必须在云端自动跑：分析 + 单测 + 许可证文件存在性 + 密钥扫描。
+# 发布构建仍留在本机（见 build-on-main.yml），CI 只负责把关，不产出分发物。
+name: pr-checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  dart-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: pub get
+        run: flutter pub get
+      - name: analyze
+        run: flutter analyze
+      - name: test (packages + app unit)
+        run: |
+          flutter test
+
+  license-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: inventory sanity
+        run: |
+          test -f licenses/dependency_inventory.csv
+          test -f licenses/THIRD_PARTY_NOTICES.md
+          # 任何 pending 的待审查项必须出现在 ADR 或 NW 报告中（人工复核，脚本只做存在性检查）
+          grep -c 'pending' licenses/dependency_inventory.csv || true
+      - name: no-secret scan (basic)
+        run: |
+          ! grep -RInE 'ghp_[A-Za-z0-9]{20,}|xoxb-|-----BEGIN PRIVATE KEY' --exclude-dir=.git . || \
+            { echo "possible secret detected"; exit 1; }

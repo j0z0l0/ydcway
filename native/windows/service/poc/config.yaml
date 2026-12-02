@@ -1,0 +1,28 @@
+# ydcway NW-006 Windows TUN 探针配置（无节点，mode: direct）
+# 目的：验证 mihomo 在本机建立 Wintun TUN、接管路由/DNS、退出后恢复原状。
+# 真流量走节点在 NW-009 用 tests/fixtures 的配置验证。
+mixed-port: 17890
+allow-lan: false
+mode: direct
+log-level: info
+external-controller: 127.0.0.1:19090
+secret: "ydcway-poc-local"   # 只绑 127.0.0.1，仍需 secret（调研报告 P3）
+
+tun:
+  enable: true
+  device: ydcwayProbe
+  stack: gvisor          # Windows 上 gvisor 栈不依赖额外驱动；system 栈亦可用
+  auto-route: true
+  strict-route: true
+  auto-detect-interface: true
+  dns-hijack:
+    - any:53
+
+dns:
+  enable: true
+  listen: 127.0.0.1:11053
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - 223.5.5.5
+    - 119.29.29.29

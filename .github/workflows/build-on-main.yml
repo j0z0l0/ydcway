@@ -1,0 +1,101 @@
+# ydcway CI — 全量构建（手动触发）
+# 正式分发包仍在本机构建与签名（证书不入库）。这里只是任何有 GitHub 账号的人
+# 都能验证「这份源码确实能编出可用的包」的路径，避免出现只有作者能构建的情况。
+name: build-on-main
+
+on:
+  workflow_dispatch:
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - name: build engine AAR (gomobile, arm64)
+        env:
+          GOPROXY: https://proxy.golang.org,direct
+        run: |
+          NDK_DIR="$(ls -d "$ANDROID_HOME"/ndk/27* 2>/dev/null | head -1 || true)"
+          if [ -z "$NDK_DIR" ]; then
+            echo "runner 缺少 NDK 27.x"; ls "$ANDROID_HOME/ndk" 2>/dev/null || true; exit 1
+          fi
+          export ANDROID_NDK_HOME="$NDK_DIR"
+          echo "==> NDK: $NDK_DIR"
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          export PATH="$HOME/go/bin:$PATH"
+          gomobile init
+          bash scripts/build_android_core.sh
+      - name: pub get
+        working-directory: apps/client
+        run: flutter pub get
+      - name: build APK
+        working-directory: apps/client
+        # 版本与构建标识随包注入（设置页可见，见 lib/engine/build_info.dart）；
+        # CI 无 key.properties，构建按 build.gradle 回退 debug 签名（可装可测）。
+        run: |
+          NW_VERSION="$(sed -n 's/^version: \([0-9.]*\).*/\1/p' pubspec.yaml | head -1)"
+          NW_BUILD="$(git rev-parse --short HEAD)-$(date +%Y%m%d)"
+          flutter build apk --release --target-platform android-arm64 \
+            --dart-define=NW_VERSION="$NW_VERSION" --dart-define=NW_BUILD="$NW_BUILD"
+      - name: SHA256
+        working-directory: apps/client
+        run: sha256sum build/app/outputs/flutter-apk/app-release.apk | tee release-sha256.txt
+      - name: license manifest
+        run: |
+          cp licenses/THIRD_PARTY_NOTICES.md THIRD_PARTY_NOTICES.md
+          cp licenses/dependency_inventory.csv dependency_inventory.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ydcway-android
+          path: |
+            apps/client/build/app/outputs/flutter-apk/app-release.apk
+            apps/client/release-sha256.txt
+            THIRD_PARTY_NOTICES.md
+            dependency_inventory.csv
+
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: flutter build
+        working-directory: apps/client
+        # 注：只验证「当前代码能构建出 exe」。运行时组装（nwcfg/mihomo/geoip）
+        # 属本机打包步骤（scripts/prepare_desktop_runtime.sh），引擎二进制
+        # 按 NW-004 白名单分发、不入 Git，故 CI 不做组装。
+        run: |
+          $NW_VERSION = (Select-String -Path pubspec.yaml -Pattern '^version: ([0-9.]+)').Matches[0].Groups[1].Value
+          $NW_BUILD = (git rev-parse --short HEAD) + '-' + (Get-Date -Format yyyyMMdd)
+          flutter build windows --release --dart-define=NW_VERSION=$NW_VERSION --dart-define=NW_BUILD=$NW_BUILD
+        shell: pwsh
+      - name: SHA256
+        run: |
+          cd apps\client\build\windows\x64\runner
+          Get-FileHash -Algorithm SHA256 Release\*.exe | Format-List
+          Get-FileHash -Algorithm SHA256 Release\*.exe | Out-File release-sha256.txt -Encoding ascii
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ydcway-windows
+          path: |
+            apps/client/build/windows/x64/runner/Release/
+            apps/client/build/windows/x64/runner/release-sha256.txt

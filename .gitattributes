@@ -1,0 +1,23 @@
+# 统一换行：仓库里一律 LF，Windows 上检出也是 LF，避免每个克隆都显示「全文件被改过」
+* text=auto eol=lf
+
+# 必须用 CRLF 的脚本
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制：不做换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.otf binary
+*.ttf binary
+*.zip binary
+*.aar binary
+*.jar binary
+*.db binary
+*.exe binary
+*.dll binary
+*.so binary
+*.metadb binary

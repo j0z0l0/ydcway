@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "3f2b1a6e-0000-4f21-9c6d-8a7b6c5d4e3f",
+  "name": "hk-demo-vless",
+  "source_id": "a1b2c3d4-0000-4e1f-8a2b-1c2d3e4f5a6b",
+  "source_tier": 1,
+  "protocol": "vless",
+  "country_code": "HK",
+  "region": "Asia",
+  "server_host": "hKimi-K3.1-Pro.example-nodes.invalid",
+  "server_port": 443,
+  "config_ref": "local://nodes/hk-demo-vless.yaml",
+  "current_exit_ip": "203.0.113.10",
+  "current_asn": 7473,
+  "provider_name": "ExampleCloud (fictional)",
+  "ip_type": "datacenter",
+  "enabled": true,
+  "credential_ref": "secure://node/hk-demo-vless",
+  "user_note": "PoC fixture — fictional values only, no real endpoint",
+  "created_at": "2026-11-16T03:00:00Z",
+  "updated_at": "2026-11-16T03:00:00Z",
+  "protocol_details": {
+    "public_key": "REPLACE_WITH_DEMO_PUBLIC_KEY",
+    "short_id": "0000",
+    "server_name": "hKimi-K3.1-Pro.example-nodes.invalid",
+    "flow": "xtls-rprx-vision"
+  }
+}

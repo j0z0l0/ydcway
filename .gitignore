@@ -1,0 +1,82 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub_cache/
+build/
+.pub/
+*.g.dart.kt
+flutter_*.json
+
+# Android
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+!debug.keystore
+
+# iOS（保留结构，项目暂不启用）
+ios/Pods/
+
+# C++ / Windows
+out/
+.vs/
+*.user
+*.suo
+native/windows/service/build/
+*.obj
+*.pdb
+
+# 引擎与驱动二进制：永不进 Git（按 licenses/dependency_inventory.csv 的 SHA256 由脚本拉取）
+engines/mihomo/
+engines/wintun/
+**/mihomo-*
+**/wintun*
+*.dll
+*.dylib
+*.so
+
+# 秘密与环境
+.env
+.env.*
+*.pem
+*.p8
+id_ed25519*
+!scripts/verify/README.md
+
+# 操作系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 日志
+*.log
+
+# 引擎 AAR：本地用 scripts/build_android_core.sh 从锁定版本构建，不入库
+apps/client/android/vpn_service/libs/
+engines/mihomo/win/*.exe
+engines/mihomo/win/*.zip
+engines/mihomo/win/local/
+engines/mihomo_adapter/gomobile/*.aar
+engines/mihomo_adapter/gomobile/*.jar
+
+# 签名材料：一律不入库（发布证书离线保管，放在仓库之外）
+apps/client/android/key.properties
+*.keystore
+*.jks
+
+# 构建产物与源码包
+/dist/
+
+# Mimosa 钩子的会话状态（工具产物，不入库）
+.mimosa/
+
+# 内部过程文档：留在本地追溯，不进公开仓
+docs/internal/

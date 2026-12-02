@@ -1,0 +1,198 @@
+# ydcway CI — 发版构建
+#
+# 打 tag（v1.2.3）时自动构建三样：Android APK、Windows 免安装包、源码包，
+# 挂到同一个 Release 上。普通用户从 Releases 直接下载，不用自己编译。
+#
+# 签名：仓库 secrets 里配好 YDCWAY_KEYSTORE_B64 / YDCWAY_STORE_PASSWORD /
+# YDCWAY_KEY_ALIAS / YDCWAY_KEY_PASSWORD 时，APK 用发布证书签名；没配则打
+# debug 签名包，并明确标注「仅供验证构建」，不当作正式产物。
+#
+# 正式发布仍建议走 docs/RELEASING.md 的本机流程（证书不离线外露）。
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 版本号（如 1.0.0），留空则取自 pubspec
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Android SDK / NDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 NDK 27.2
+        run: sdkmanager "ndk;27.2.12479018"
+
+      - name: 安装 gomobile
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+
+      - name: 构建引擎 AAR
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          bash scripts/build_android_core.sh
+
+      - name: 配置发布签名（有 secrets 才生效）
+        env:
+          KS_B64: ${{ secrets.YDCWAY_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.YDCWAY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.YDCWAY_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.YDCWAY_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            mkdir -p "$RUNNER_TEMP/signing"
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/signing/release.keystore"
+            cat > apps/client/android/key.properties <<EOF
+          storeFile=$RUNNER_TEMP/signing/release.keystore
+          storePassword=$KS_PW
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PW
+          EOF
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "SIGNED=0" >> "$GITHUB_ENV"
+            echo "::warning::未配置签名 secrets，本次产物为 debug 签名，仅供验证构建"
+          fi
+
+      - name: 构建 APK
+        run: |
+          if [ "$SIGNED" = "1" ]; then
+            bash scripts/build_android_apk.sh --release
+          else
+            bash scripts/build_android_apk.sh --debug
+          fi
+
+      - name: 归档
+        run: |
+          VER="${{ inputs.version }}"
+          if [ -z "$VER" ]; then
+            VER="$(sed -n 's/^version: \([0-9.]*\).*/\1/p' apps/client/pubspec.yaml | head -1)"
+          fi
+          SRC=apps/client/build/app/outputs/flutter-apk
+          if [ "$SIGNED" = "1" ]; then APK="$SRC/app-release.apk"; else APK="$SRC/app-debug.apk"; fi
+          SUFFIX=""
+          [ "$SIGNED" = "1" ] || SUFFIX="-unsigned"
+          cp "$APK" "dist-android/ydcway-$VER-arm64$SUFFIX.apk" 2>/dev/null || {
+            mkdir -p dist-android; cp "$APK" "dist-android/ydcway-$VER-arm64$SUFFIX.apk"; }
+          (cd dist-android && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist-android/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: 取引擎与国内 IP 库（两者都不入库）
+        shell: bash
+        run: |
+          MIHOMO_VER=v1.19.34
+          mkdir -p engines/mihomo/win/local
+          curl -sSL -o /tmp/mihomo.zip \
+            "https://github.com/MetaCubeX/mihomo/releases/download/$MIHOMO_VER/mihomo-windows-amd64-compatible-$MIHOMO_VER.zip"
+          unzip -o -q /tmp/mihomo.zip -d /tmp/mihomo
+          cp "$(find /tmp/mihomo -name 'mihomo*.exe' | head -1)" engines/mihomo/win/mihomo-windows-amd64-compatible.exe
+          curl -sSL -o engines/mihomo/win/local/geoip.metadb \
+            "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb"
+
+      - name: 打包
+        shell: bash
+        run: bash scripts/package_desktop.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/desktop/*-windows.zip
+
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: 拉 mihomo 源码（模块缓存）
+        run: cd engines/mihomo_adapter/gomobile && go mod download
+      - name: 打源码包
+        run: bash scripts/make_source_bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: dist/source/*.zip
+
+  publish:
+    needs: [android, windows, source]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: 整理附件
+        run: |
+          mkdir -p out
+          find artifacts -type f \( -name '*.apk' -o -name '*-windows.zip' -o -name 'ydcway-source-*.zip' -o -name 'SHA256SUMS.txt' \) -exec cp {} out/ \;
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: 发布
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*
+          draft: true
+          generate_release_notes: false
+          body: |
+            ## 下载
+
+            | 平台 | 文件 |
+            |---|---|
+            | Android 7.0+ / arm64 | `.apk` |
+            | Windows 10 64 位 | `-windows.zip`（解压即用） |
+            | 对应源码 | `ydcway-source-*.zip` |
+
+            Windows 解压后双击 `启动ydcway.bat`，`ydcway_runtime` 目录不要单独挪走。
+            Android 若装过旧版（包名 `com.nodeway`），先卸载再装。
+
+            ## 说明
+
+            免费节点来自互联网公开列表，未经审核、随时失效。这是应急用的临时工具，不适合当日常固定方案。
+            许可证为 GPL-3.0，源码见本页源码包与仓库。
+
+            SHA256 校验值见 `SHA256SUMS.txt`。若文件名带 `-unsigned`，说明这是 CI 验证构建，不是正式签名包。

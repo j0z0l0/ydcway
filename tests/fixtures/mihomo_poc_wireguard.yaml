@@ -1,0 +1,45 @@
+# ydcway PoC fixture — WireGuard via mihomo outbound (NW-009).
+# ALL VALUES ARE FICTIONAL. No real node, no real credentials.
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log:
+  level: info
+external-controller: 127.0.0.1:9390
+
+tun:
+  enable: true
+  device: ydcway-tun
+  stack: system
+  auto-route: true
+  strict-route: true
+  auto-detect-interface: true
+
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  enhanced-mode: fake-ip
+
+proxies:
+  - name: poc-wireguard
+    type: wireguard
+    server: REPLACE_WITH_TEST_SERVER_HOST
+    port: 51820
+    udp: true
+    ip: 10.8.0.2
+    private-key: REPLACE_WITH_WG_PRIVATE_KEY   # PoC only: in the real
+      # product this lives in the secure store and is injected at
+      # runtime — NEVER committed (AGENTS §4).
+    peers:
+      - REPLACE_WITH_WG_PEER_PUBLIC_KEY
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies:
+      - poc-wireguard
+
+rules:
+  - DOMAIN-SUFFIX,local,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,PROXY

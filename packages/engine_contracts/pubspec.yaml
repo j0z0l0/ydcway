@@ -1,0 +1,14 @@
+name: ydcway_engine_contracts
+description: ydcway EngineAdapter contract, unified result type, and mock engine.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+
+dependencies:
+  ydcway_domain:
+    path: ../domain
+
+dev_dependencies:
+  test: ^1.25.0
